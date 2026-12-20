@@ -5,6 +5,7 @@ import argparse
 import hashlib
 import re
 from pathlib import Path
+from urllib.error import URLError
 from urllib.request import urlopen
 
 SITE = "https://jeongwoo-gobroad.github.io/Magic-Instrumental-Web/"
@@ -14,10 +15,13 @@ PUBLIC = Path(__file__).resolve().parent / "docs"
 
 
 def download(url):
-    with urlopen(url, timeout=45) as response:
-        if response.status != 200 or not response.url.startswith("https://"):
-            raise SystemExit(f"Unexpected response for {url}")
-        return response.read()
+    try:
+        with urlopen(url, timeout=45) as response:
+            if response.status != 200 or not response.url.startswith("https://"):
+                raise SystemExit(f"Unexpected response for {url}")
+            return response.read()
+    except (URLError, TimeoutError) as error:
+        raise SystemExit(f"Could not verify {url} ({error})") from error
 
 
 def prepare(source):
@@ -56,7 +60,7 @@ def main():
     parser.add_argument("source", type=Path, help="Reviewed Magic-Instrumental checkout")
     mode = parser.add_mutually_exclusive_group()
     mode.add_argument("--check", action="store_true", help="Compare without writing")
-    mode.add_argument("--live", action="store_true", help="Also compare both public HTML URLs and PNG")
+    mode.add_argument("--live", action="store_true", help="Also check both live HTML URLs and PNG")
     args = parser.parse_args()
     files = prepare(args.source)
     for name, data in files.items():
@@ -70,7 +74,8 @@ def main():
             raise SystemExit(f"Published bytes differ: {name}")
     if args.live and download(SITE) != files["index.html"]:
         raise SystemExit("Published root HTML differs.")
-    print("Verified release assets and " + ("live Pages files." if args.live else "local Pages files."))
+    scope = "live" if args.live else "local"
+    print(f"Verified release assets and {scope} Pages files.")
 
 
 if __name__ == "__main__":
